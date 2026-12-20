@@ -13,7 +13,7 @@
 | Integrante | Parte principal | Arquivos para mostrar |
 | --- | --- | --- |
 | Pessoa 1 | Autenticação, APIs externas e geolocalização | `services.py`, `config.py` |
-| Pessoa 2 | Clima, percurso, backend, sessões, persistência e resiliência | `app.py`, `services.py`, `static/data/viagens.json` |
+| Pessoa 2 | Clima, percurso, backend, sessões, persistência e resiliência | `app.py`, `services.py`, `instance/viagens.json` |
 | Pessoa 3 | Gemini, interface e demonstração | `planejamento.py`, `templates/index.html`, `static/js/app.js` |
 
 
@@ -25,7 +25,7 @@ O professor pediu domínio individual dos quatro eixos. Como somos três pessoas
 
 > Eu fiquei responsável pela autenticação, pelo consumo das APIs e pela localização das cidades. No arquivo `services.py`, uso o `httpx.Client` para fazer as requisições e configurar timeouts. Isso evita que uma API lenta trave toda a aplicação.
 >
-> No login Google, o navegador envia o token para o backend. O sistema consulta o endpoint `tokeninfo`, verifica se o token é válido, confere o campo `aud` e compara esse valor com o `GOOGLE_CLIENT_ID`. Só depois disso o usuário é colocado na sessão Flask.
+> No login Google, o navegador envia o token para o backend. O sistema consulta o endpoint `tokeninfo`, verifica se o token é válido, confere emissor, validade, identificador e o campo `aud` e compara esse valor com o `GOOGLE_CLIENT_ID`. Só depois disso o usuário é colocado na sessão Flask.
 >
 > Também sou responsável pelo geocoding. A aplicação consulta o Open-Meteo com filtro para o Brasil, obtém latitude, longitude e o estado real no campo `admin1`. Isso permite corrigir uma UF digitada incorretamente. Por exemplo, se eu informar Teresina com a UF RJ, o sistema reconhece que a cidade pertence ao Piauí e apresenta Teresina - PI.
 >
@@ -39,7 +39,7 @@ O professor pediu domínio individual dos quatro eixos. Como somos três pessoas
 >
 > Na parte de telemetria, o Open-Meteo fornece temperatura, umidade e vento. O OSRM calcula distância e duração do percurso. Se o clima falhar, aparecem valores `N/D`; se não houver rota rodoviária, aparece uma mensagem de contingência.
 >
-> O arquivo `static/data/viagens.json` tem usuários, roteiros, localização, telemetria e status dos serviços. O `threading.Lock` protege a leitura e a escrita para evitar corrupção em acessos simultâneos. Também explico a sanitização, o bloqueio de requisições duplicadas e os handlers de erro 404 e 405.
+> O arquivo `instance/viagens.json` tem usuários, roteiros, localização, telemetria e status dos serviços. A escrita usa substituição atômica. O lock protege as threads do mesmo processo para evitar corrupção em acessos simultâneos. Também explico a sanitização, o bloqueio de requisições duplicadas e os handlers de erro 404 e 405.
 
 ### Pessoa 3 — Gemini, interface e demonstração
 
@@ -59,8 +59,8 @@ Faça a demonstração com uma viagem válida já preparada e deixe uma segunda 
 
 | Ordem | Integrante | Procedimento | Explicação | Resultado esperado |
 | --- | --- | --- | --- | --- |
-| 1. Autenticação | Pessoa 1 | Abrir `/auth/demo`, criar uma sessão visitante e depois mostrar o botão de saída. | Sessão isolada para testes locais e remoção dos dados temporários no logout. | Usuário `Viajante Convidado`; logout remove a sessão e os dados temporários. |
-| 2. Fallback da IA | Pessoa 3 | Explicar que uma chave inválida ou API indisponível aciona o fallback; não expor chave real na tela. | Continuidade da aplicação, guia estruturado e diagnóstico registrado. | Sem erro 500; `fallback_utilizado: true` no JSON. |
+| 1. Autenticação | Pessoa 1 | Demonstrar o login Google e depois clicar em **Entrar como Visitante**, criar uma sessão visitante e depois mostrar o botão de saída. | Sessão isolada para testes locais e remoção dos dados temporários no logout. | Usuário `Viajante Convidado`; logout remove a sessão e os dados temporários. |
+| 2. Fallback da IA | Pessoa 3 | Gerar Teresina → Brasília com chave inválida e mostrar as paradas para combustão e elétrico; não expor chave real na tela. | Continuidade da aplicação, guia estruturado e diagnóstico registrado. | Sem erro 500; `fallback_utilizado: true` no JSON. |
 | 3. 404 e 405 | Pessoa 2 | Abrir `/rota-inexistente` e depois `/viagens/criar` com GET. | Handlers globais interceptam rotas inexistentes e métodos incorretos. | Redirecionamento para `/`. |
 | 4. Cliques duplicados | Pessoa 3 | Preencher o formulário e clicar rapidamente mais de uma vez em **Gerar Guia**. | Botão desabilitado no frontend e lock com janela de requisições recentes no backend. | Um único roteiro criado. |
 | 5. UF e destino sem rota | Pessoa 1 e Pessoa 2 | Informar `Teresina / RJ` como origem e `Fernando de Noronha / PE` como destino. | Geocoding corrige a UF pelo `admin1`; OSRM informa quando não existe estrada direta. | Teresina identificada como PI; percurso real ou fallback descritivo, conforme resposta do OSRM. |
@@ -158,7 +158,7 @@ JSON de viagens + resposta renderizada
 - Validação no endpoint `https://oauth2.googleapis.com/tokeninfo`.
 - Comparação do campo `aud` com `GOOGLE_CLIENT_ID`.
 - Sessão Flask em `session["usuario"]`.
-- Modo visitante em `/auth/demo`.
+- Formulários POST com CSRF, inclusive o modo visitante em `/auth/demo`.
 - Endereço de demonstração: `http://127.0.0.1:8001`.
 - O modo visitante permite testar a aplicação sem depender do Google OAuth.
 - Para login Google, a origem `http://127.0.0.1:8001` precisa estar autorizada no Google Cloud.
@@ -232,7 +232,7 @@ Resultado real: Teresina / PI
 
 #### Conteúdo
 
-O arquivo `static/data/viagens.json` possui:
+O arquivo `instance/viagens.json` possui:
 
 - `versao_schema`;
 - `atualizado_em`;
@@ -253,6 +253,7 @@ Cada roteiro possui:
 - `geolocalizacao`;
 - `telemetria.clima`;
 - `telemetria.percurso`;
+- `telemetria.gerenciador_paradas` com partida a 100%, reserva de 15%, pausas e duração total. Com 50 L a 12 km/L são 510 km úteis. Com 60 kWh a 6 km/kWh são 306 km. Ao chegar exatamente nesse limite, não há reposição extra.
 - `dicas_destino`;
 - `metadados.status_requisicao`;
 - `metadados.status_servicos`.
@@ -273,7 +274,7 @@ Função: `obter_guia_destino_com_diagnostico()`
 
 - SDK: `google-genai`.
 - Chave: `GEMINI_API_KEY`.
-- Modelos Flash com fallback de disponibilidade: `gemini-2.5-flash`, `gemini-3.5-flash` e `gemini-3.6-flash`.
+- Modelos Flash com fallback de disponibilidade: `gemini-3.6-flash`, `gemini-3.5-flash` e `gemini-2.5-flash`.
 - Prompt usa cidade e UF validadas e solicita atividades específicas, atrações e culinária.
 - O prompt proíbe respostas genéricas e troca do destino.
 - Resposta em texto puro com emojis.
@@ -346,11 +347,11 @@ O JavaScript também:
 | --- | --- | --- |
 | GET | `/` | Página principal |
 | POST | `/auth/google/callback` | Valida login Google |
-| GET | `/auth/demo` | Cria sessão visitante |
-| GET/POST | `/auth/logout` | Encerra sessão |
+| POST | `/auth/demo` | Cria sessão visitante |
+| POST | `/auth/logout` | Encerra sessão |
 | POST | `/viagens/criar` | Cria um roteiro |
 | POST | `/viagens/deletar/<id>` | Exclui um roteiro |
-| GET | `/viagens/json` | Retorna o JSON da aplicação |
+| GET | `/viagens/json` | Retorna apenas os roteiros da sessão ou conta atual |
 
 ### Explicação
 
