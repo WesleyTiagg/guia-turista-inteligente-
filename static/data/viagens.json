@@ -1,14 +1,97 @@
 {
   "versao_schema": "1.0",
   "descricao": "Base consolidada de roteiros turísticos e telemetria por usuário",
-  "atualizado_em": "2026-09-19T00:00:00.000000",
-  "total_usuarios": 0,
-  "total_roteiros": 0,
+  "atualizado_em": "2026-10-30T11:03:22.641963+00:00",
+  "total_usuarios": 1,
+  "total_roteiros": 1,
   "provedores": {
     "geocoding": "Open-Meteo Geocoding API",
     "previsao_tempo": "Open-Meteo Forecast API",
     "roteamento": "OSRM Routing Engine",
     "inteligencia_artificial": "Google Gemini (gemini-3.6-flash)"
   },
-  "usuarios": {}
+  "usuarios": {
+    "102775771199648470801": {
+      "perfil": {
+        "email": "wesleyt584@gmail.com",
+        "foto": "https://lh3.googleusercontent.com/a/ACg8ocI2ta_2PVK7OJC3unnEylhFUfkXbpQF9lNI-Nwsm4PWqGkvm3Q=s96-c",
+        "id": "102775771199648470801",
+        "nome": "wesley Tiago Medeiros Lustosa"
+      },
+      "metadados": {
+        "criado_em": "2026-10-30T11:03:22.641963+00:00",
+        "total_roteiros": 1,
+        "atualizado_em": "2026-10-30T11:03:22.641963+00:00"
+      },
+      "roteiros": [
+        {
+          "id": "9ae4982c",
+          "criado_em": "2026-10-30T11:03:22.640857+00:00",
+          "origem": "piripiri - PI",
+          "destino": "salvador - BA",
+          "geolocalizacao": {
+            "origem": {
+              "cidade": "piripiri",
+              "uf": "PI",
+              "latitude": -4.27333,
+              "longitude": -41.77694
+            },
+            "destino": {
+              "cidade": "salvador",
+              "uf": "BA",
+              "latitude": -12.97563,
+              "longitude": -38.49096
+            }
+          },
+          "telemetria": {
+            "clima": {
+              "temperatura": "27.4 °C",
+              "umidade": "75%",
+              "vento": "5.9 km/h"
+            },
+            "percurso": {
+              "distancia": "1298.0 km",
+              "tempo": "17h 50min de carro",
+              "modal": "carro"
+            },
+            "gerenciador_paradas": {
+              "tanque_inicial": "100% cheio",
+              "capacidade_tanque_bateria": "50.0 L (Gasolina/Flex)",
+              "autonomia_util_segura": "510.0 km (Reserva 15%)",
+              "paradas_abastecimento": 2,
+              "paradas_descanso": 7,
+              "paradas_alimentacao": 3,
+              "resumo_cronograma": "Partida com 100% cheio. Recomenda-se 2 abastecimento(ões) (km 510, km 1020). 7 pausa(s) de descanso de 15 a 20 min (a cada 2h30 de direção). 3 parada(s) de refeição principal de 45 min. Tempo estimado em paradas: 5h 05min; chegada total em cerca de 22h 55min."
+            }
+          },
+          "dicas_destino": "📍 GUIA DE SALVADOR - BA\n\n🏛️ PONTOS TURÍSTICOS PRINCIPAIS\n📍 Pelourinho: Caminhe pelas ruas de paralelepípedo, visite a Igreja de São Francisco com seus altares banhados a ouro e aprecie a arquitetura colonial no centro histórico de salvador - BA. O melhor momento para visitar é no final da tarde, quando as rodas de capoeira começam e a iluminação destaca as cores dos casarões.\n📍 Elevador Lacerda: Faça a travessia histórica conectando a Cidade Baixa à Cidade Alta em salvador - BA e aprecie a vista panorâmica para a Baía de Todos-os-Santos. O melhor momento para ir é durante o pôr do sol para tirar fotos incríveis do mar.\n📍 Farol da Barra: Conheça o Museu Náutico no interior do forte e relaxe nos gramados ao redor desta estrutura histórica à beira-mar em salvador - BA. O melhor momento para visitar é no final da tarde para assistir ao sol se pondo no oceano.\n📍 Igreja de Nosso Senhor do Bonfim: Amarre a tradicional fitinha colorida nas grades da basílica e faça seus três desejos neste templo icônico de salvador - BA. O melhor momento para visitar é numa manhã de sexta-feira, dia de maior devoção e tradição local.\n📍 Mercado Modelo: Explore os corredores repletos de artesanato local, compre lembranças de couro ou cerâmica e aproveite a vista da marina em salvador - BA. O melhor momento para ir é pela manhã, quando o movimento de visitantes é mais tranquilo.\n\n🍲 CULINÁRIA LOCAL\n🍽️ Acarajé: Bolinho frito no azeite de dendê feito de massa de feijão-fradinho, recheado com vatapá, caruru e camarão seco, ideal para saborear nas tradicionais bancas das baianas espalhadas por salvador - BA.\n🍽️ Moqueca Baiana: Cozido de peixe ou frutos do mar preparado com leite de coco, azeite de dendê, pimentões e coentro, servido fumegante em panelas de barro nos restaurantes do bairro do Rio Vermelho em salvador - BA.\n🍽️ Cocada Baiana: Doce tradicional feito com coco ralado fresco e açúcar, encontrado nas versões branca, queimada ou com frutas nas feiras e ruas de salvador - BA.\n🍽️ Maniçoba: Prato saboroso feito com folhas de mandioca brava cozidas por sete dias combinadas com carnes salgadas e defumadas, perfeito para provar em restaurantes de comida típica em salvador - BA.\n\n🎭 CULTURA E EVENTOS\n🎉 Carnaval de salvador - BA: Uma das maiores festas populares do planeta, marcada pelos trios elétricos nos circuitos Barra-Ondina e Campo Grande com muito axé e samba-reggae.\n🎉 Lavagem do Bonfim: Tradicional celebração cultural e religiosa onde baianas vestidas de branco caminham em procissão até a colina sagrada em salvador - BA para lavar as escadarias com água de cheiro.\n\n🌦️ MELHOR ÉPOCA E CLIMA\nO clima em salvador - BA é quente e tropical durante todo o ano, registrando atualmente 27.4 °C, umidade de 75% e ventos suaves de 5.9 km/h. A melhor época para visitar é entre dezembro e março, quando o sol predomina, as chuvas são raras e os ensaios de verão movimentam a cidade.\n\n🚗 DICAS PARA A VIAGEM\n🧭 Para a jornada de carro saindo de piripiri - PI até salvador - BA, planeje-se para percorrer os 1298.0 km em cerca de 17h 50min, dividindo o trajeto em dois dias para uma viagem mais segura.\n🧭 Organize seu trajeto fazendo 2 abastecimento(s) estratégicos, 7 descanso(s) para esticar as pernas e 3 refeição(ões) para degustar pratos regionais pelas estradas até chegar em salvador - BA.\n\n💡 DICA DE OURO\nAo visitar a Cidade Baixa em salvador - BA, siga até a Ponta do Humaitá no fim do dia para assistir a um pôr do sol espetacular sobre a baía, longe da aglomeração do Farol da Barra e com um visual poético ao lado do mosteiro de São Bento.",
+          "metadados": {
+            "criado_em": "2026-10-30T11:03:22.640857+00:00",
+            "atualizado_em": "2026-10-30T11:03:22.640857+00:00",
+            "status_requisicao": "sucesso",
+            "status_servicos": {
+              "geocoding": "sucesso",
+              "geocoding_origem": {
+                "status": "sucesso",
+                "mensagem": "Coordenadas localizadas"
+              },
+              "geocoding_destino": {
+                "status": "sucesso",
+                "mensagem": "Coordenadas localizadas"
+              },
+              "clima": "sucesso",
+              "percurso": "sucesso",
+              "gerenciador_paradas": "sucesso",
+              "inteligencia_artificial": {
+                "status": "sucesso",
+                "modelo": "gemini-3.6-flash",
+                "fallback_utilizado": false,
+                "mensagem": ""
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
 }
