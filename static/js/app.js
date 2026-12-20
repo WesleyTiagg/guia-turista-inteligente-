@@ -35,14 +35,10 @@ function alternarCard(id, event) {
  * Prevenção de múltiplos cliques, feedback visual e recuperação automática do botão
  */
 let submetido = false;
-let timerSeguranca = null;
+
 
 function resetarEstadoBotao() {
   submetido = false;
-  if (timerSeguranca) {
-    clearTimeout(timerSeguranca);
-    timerSeguranca = null;
-  }
   const btn = document.getElementById("btnGerarGuia");
   if (btn) {
     btn.disabled = false;
@@ -53,13 +49,26 @@ function resetarEstadoBotao() {
 }
 
 // Garante que o botão seja liberado em caso de restauração de cache (BFCache / Navegação)
-window.addEventListener("pageshow", resetarEstadoBotao);
-window.addEventListener("load", resetarEstadoBotao);
+window.addEventListener("pageshow", (event) => {
+  if (event.persisted) resetarEstadoBotao();
+});
 
 document.addEventListener("DOMContentLoaded", function () {
   const form = document.getElementById("formCriarViagem");
 
   if (form) {
+    const campos = form.elements;
+    function atualizarVeiculo(redefinir) {
+      const eletrico = campos.tipo_veiculo.value === "eletrico";
+      document.getElementById("unidadeCapacidade").textContent = eletrico ? "Bateria (kWh)" : "Tanque (L)";
+      document.getElementById("unidadeConsumo").textContent = eletrico ? "Eficiência (km/kWh)" : "Consumo (km/L)";
+      if (redefinir) {
+        campos.capacidade.value = eletrico ? 60 : 50;
+        campos.consumo.value = eletrico ? 6 : 12;
+      }
+    }
+    campos.tipo_veiculo.addEventListener("change", () => atualizarVeiculo(true));
+    atualizarVeiculo(false);
     form.addEventListener("submit", function (e) {
       // Se os campos obrigatórios não foram preenchidos, não trava o botão
       if (!form.checkValidity()) {
@@ -80,11 +89,6 @@ document.addEventListener("DOMContentLoaded", function () {
         btn.style.opacity = "0.75";
         btn.style.cursor = "not-allowed";
       }
-
-      // Timer de segurança: se a rede ou servidor demorar mais de 12 segundos, libera o botão
-      timerSeguranca = setTimeout(function () {
-        resetarEstadoBotao();
-      }, 12000);
     });
   }
 });

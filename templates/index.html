@@ -28,37 +28,26 @@
       <div style="font-size: 2.4rem; margin-bottom: 0.6rem;">🔒</div>
       <h2 style="font-size: 1.35rem; font-weight: 800; margin-bottom: 0.4rem; color: var(--text-main);">Autenticação Necessária</h2>
       <p style="color: var(--text-muted); margin-bottom: 1.6rem; font-size: 0.92rem;">Faça login com sua Conta Google para acessar o planejador de viagens.</p>
-      <p style="color: var(--text-muted); margin: -0.8rem auto 1.2rem; max-width: 34rem; font-size: 0.78rem;">Use este endereço exatamente como está no navegador: <strong>http://127.0.0.1:8001</strong>. A porta precisa estar autorizada no Google Cloud.</p>
+      <p style="color: var(--text-muted); margin: -0.8rem auto 1.2rem; max-width: 34rem; font-size: 0.78rem;">Use este endereço exatamente como está no navegador: <strong>{{ request.host_url.rstrip('/') }}</strong>. A porta precisa estar autorizada no Google Cloud.</p>
       
       <!-- Container do Botão Google Renderizado Programaticamente -->
       <div style="display: flex; justify-content: center; flex-direction: column; align-items: center; gap: 12px;">
         <div id="googleBtnContainer" style="min-height: 44px; width: 100%; max-width: 280px; display: flex; justify-content: center;">
-          <!-- Fallback enquanto o script carrega -->
-          <div id="g_id_onload"
-               data-client_id="{{ client_id }}"
-               data-callback="tratarLoginGoogle"
-               data-auto_prompt="false">
-          </div>
-          <div class="g_id_signin"
-               data-type="standard"
-               data-size="large"
-               data-theme="outline"
-               data-text="sign_in_with"
-               data-shape="pill"
-               data-logo_alignment="left">
-          </div>
+          {% if not client_id %}Login Google sem configuração local{% endif %}
         </div>
 
         <div style="margin-top: 0.8rem; border-top: 1px dashed var(--border-color); padding-top: 1rem; width: 100%; max-width: 280px;">
           <p style="font-size: 0.8rem; color: var(--text-muted); margin-bottom: 0.6rem;">Ambiente de Teste / Desenvolvimento:</p>
-          <a href="{{ url_for('login_demo') }}" class="btn btn-toggle" style="width: 100%;">
+          <form method="POST" action="{{ url_for('login_demo') }}">
+          <input type="hidden" name="csrf" value="{{ session.csrf }}"><button type="submit" class="btn btn-toggle" style="width: 100%;">
             👤 Entrar como Visitante
-          </a>
+          </button></form>
         </div>
       </div>
 
       <!-- Formulário Invisível para Envio do Token JWT para o Backend Python -->
       <form id="formGoogleLogin" method="POST" action="{{ url_for('google_callback') }}" style="display: none;">
+          <input type="hidden" name="csrf" value="{{ session.csrf }}">
         <input type="hidden" name="credential" id="inputCredential">
       </form>
     </div>
@@ -84,7 +73,8 @@
           <div class="user-email">{{ usuario.email }}</div>
         </div>
       </div>
-      <a href="{{ url_for('logout') }}" class="btn-logout btn">Sair  ➜]</a>
+      <form method="POST" action="{{ url_for('logout') }}">
+          <input type="hidden" name="csrf" value="{{ session.csrf }}"><button type="submit" class="btn-logout btn">Sair  ➜]</button></form>
     </div>
 
     <!-- Formulário de Planejamento 100% Python/Flask -->
@@ -92,9 +82,10 @@
       <div class="form-title">🚗 Planejar Novo Roteiro</div>
       
       <form id="formCriarViagem" method="POST" action="{{ url_for('criar_viagem') }}">
+          <input type="hidden" name="csrf" value="{{ session.csrf }}">
         <label class="form-label" for="origem_cidade">Origem:</label>
         <div class="form-row">
-          <input type="text" id="origem_cidade" name="origem_cidade" placeholder="Cidade de Origem (ex: Recife)" required>
+          <input type="text" maxlength="80" id="origem_cidade" name="origem_cidade" placeholder="Cidade de Origem (ex: Recife)" required>
           <select name="origem_uf" required aria-label="UF de Origem">
             <option value="">UF</option>
             {% for uf in ufs %}
@@ -105,7 +96,7 @@
 
         <label class="form-label" for="destino_cidade">Destino:</label>
         <div class="form-row">
-          <input type="text" id="destino_cidade" name="destino_cidade" placeholder="Cidade de Destino (ex: Salvador)" required>
+          <input type="text" maxlength="80" id="destino_cidade" name="destino_cidade" placeholder="Cidade de Destino (ex: Salvador)" required>
           <select name="destino_uf" required aria-label="UF de Destino">
             <option value="">UF</option>
             {% for uf in ufs %}
@@ -114,6 +105,20 @@
           </select>
         </div>
 
+        <label class="form-label" for="tipo_veiculo">Veículo</label>
+        <select name="tipo_veiculo" id="tipo_veiculo" required>
+          <option value="combustivel">Combustão (gasolina/flex)</option>
+          <option value="eletrico">Elétrico</option>
+        </select>
+        <div class="form-row veiculo">
+          <label class="form-label"><span id="unidadeCapacidade">Tanque (L)</span>
+            <input type="number" name="capacidade" min="5" max="300" step="0.1" value="50" required>
+          </label>
+          <label class="form-label"><span id="unidadeConsumo">Consumo (km/L)</span>
+            <input type="number" name="consumo" min="1" max="50" step="0.1" value="12" required>
+          </label>
+        </div>
+        <p>Partida com 100% e reserva de 15%. Os pontos de parada são estimativas.</p>
         <button type="submit" id="btnGerarGuia" class="btn btn-primary">Gerar Guia com APIs & IA (Python)</button>
       </form>
     </div>
@@ -129,7 +134,7 @@
       
       {% if viagens %}
         {% for v in viagens %}
-        <div class="viagem-card" id="card-{{ v.id }}" onclick="alternarCard('{{ v.id }}', event)" title="Clique no cartão para expandir ou recolher o guia">
+        <div class="viagem-card" id="card-{{ v.id }}" onclick='alternarCard({{ v.id|tojson }}, event)' title="Clique no cartão para expandir ou recolher o guia">
           <div class="viagem-header">
             <div class="viagem-rota-info">
               <div class="viagem-rota-titulo">
@@ -140,6 +145,7 @@
             <div class="btn-actions" onclick="event.stopPropagation()">
               <a href="https://www.google.com/maps/dir/?api=1&origin={{ v.origem }}&destination={{ v.destino }}&travelmode=driving" target="_blank" rel="noopener noreferrer" class="btn-maps btn">🗺️ Maps</a>
               <form method="POST" action="{{ url_for('deletar_viagem', viagem_id=v.id) }}" class="form-deletar">
+          <input type="hidden" name="csrf" value="{{ session.csrf }}">
                 <button type="submit" class="btn-danger btn">Excluir</button>
               </form>
             </div>
@@ -157,9 +163,15 @@
             <span class="tele-badge tele-badge-tempo">⏱️ {{ percurso.tempo }}</span>
             {% set gp = telemetria.gerenciador_paradas|default({}) %}
             {% if gp %}
+            {% if percurso.modal != "indisponível" %}
+            {% if gp.tipo_veiculo == "eletrico" %}
+            <span class="tele-badge">🔋 {{ gp.paradas_recarga }} recarga(s)</span>
+            {% else %}
             <span class="tele-badge">⛽ {{ gp.paradas_abastecimento }} abast.</span>
+            {% endif %}
             <span class="tele-badge">😴 {{ gp.paradas_descanso }} descanso(s)</span>
             <span class="tele-badge">🍽️ {{ gp.paradas_alimentacao }} refeição(ões)</span>
+            {% endif %}
             {% endif %}
           </div>
 
@@ -189,6 +201,7 @@
               <div class="localizacao-grid">
                 <span>Partida: {{ gp.tanque_inicial }}</span>
                 <span>Capacidade: {{ gp.capacidade_tanque_bateria }}</span>
+                {% if gp.consumo_medio %}<span>Rendimento: {{ gp.consumo_medio }}</span>{% endif %}
                 <span>Autonomia útil: {{ gp.autonomia_util_segura }}</span>
               </div>
               <div class="guia-texto">{{ gp.resumo_cronograma }}</div>
@@ -223,8 +236,8 @@
 
     // Inicialização programática com renderButton para garantir renderização
     window.addEventListener("load", function() {
-      const clientId = "{{ client_id }}";
-      if (!clientId) return;
+      const clientId = {{ client_id|tojson }};
+      if (!clientId || !document.getElementById("googleBtnContainer")) return;
 
       function renderizarBotao() {
         if (window.google && window.google.accounts && window.google.accounts.id) {
@@ -248,7 +261,7 @@
       }
 
       renderizarBotao();
-      setTimeout(renderizarBotao, 800);
+
     });
   </script>
 </body>
