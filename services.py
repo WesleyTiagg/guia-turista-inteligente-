@@ -2,7 +2,9 @@
 
 import math
 import re
+import time
 import unicodedata
+from decimal import Decimal
 from typing import Any
 
 import httpx
@@ -48,7 +50,7 @@ def verificar_token_google(client: httpx.Client, token: str) -> dict[str, Any] |
     Verifica se o token foi emitido para o GOOGLE_CLIENT_ID configurado no projeto
     e retorna o payload do usuário (sub, name, email, picture) ou None se for inválido.
     """
-    if not token:
+    if not token or not GOOGLE_CLIENT_ID:
         return None
     try:
         resposta = client.get(
@@ -60,7 +62,13 @@ def verificar_token_google(client: httpx.Client, token: str) -> dict[str, Any] |
         dados = resposta.json()
     except (httpx.HTTPError, ValueError):
         return None
-    if dados.get("aud") != GOOGLE_CLIENT_ID or not dados.get("sub"):
+    if not isinstance(dados, dict) or dados.get("aud") != GOOGLE_CLIENT_ID:
+        return None
+    if dados.get("iss") not in ("accounts.google.com", "https://accounts.google.com"):
+        return None
+    if not re.fullmatch(r"[0-9]{1,255}", str(dados.get("sub", ""))):
+        return None
+    if not re.fullmatch(r"[0-9]{1,12}", str(dados.get("exp", ""))) or int(dados["exp"]) <= time.time():
         return None
     return {
         "id": str(dados["sub"]),
@@ -113,9 +121,11 @@ def buscar_coordenadas(
         )
         resposta.raise_for_status()
         resultados = resposta.json().get("results", [])
-    except (httpx.HTTPError, ValueError, TypeError):
+    except (httpx.HTTPError, ValueError, TypeError, AttributeError):
         return fallback
-    resultados = [item for item in resultados if str(item.get("country_code", "")).upper() == "BR"]
+    if not isinstance(resultados, list):
+        return fallback
+    resultados = [item for item in resultados if isinstance(item, dict) and str(item.get("country_code", "")).upper() == "BR"]
     if not resultados:
         return fallback
     resultados_uf = [
@@ -134,12 +144,12 @@ def buscar_coordenadas(
     escolhido = None
     if exatos_uf:
         escolhido = exatos_uf[0]
-    elif not resultados_uf:
+    else:
         # UF digitada não bate com nenhum resultado: aceita a cidade de mesmo nome em outra UF e devolve a UF
         # real (admin1). Ex.: Teresina + RJ -> Teresina - PI (teste 5 do enunciado). Se o nome existir em vários
         # estados, escolhe o mais populoso (a API ordena por relevância; em empate, vale o primeiro).
         outros = _exatos(resultados)
-        escolhido = max(outros, key=lambda item: float(item.get("population") or 0)) if outros else None
+        escolhido = max(outros, key=lambda item: item["population"] if isinstance(item.get("population"), int) else 0) if outros else None
     if escolhido is None:
         # Sem nome idêntico: aceita nome parecido dentro da UF informada, só se houver um único candidato
         # (ex.: "Fernando de Noronha" e a API devolveu "Noronha" ou "Arquipélago de Fernando de Noronha").
@@ -149,8 +159,11 @@ def buscar_coordenadas(
         return fallback
     detectada = obter_sigla_uf(str(escolhido.get("admin1", "")), uf)
     try:
-        return float(escolhido["latitude"]), float(escolhido["longitude"]), detectada
-    except (KeyError, TypeError, ValueError):
+        lat, lon = float(escolhido["latitude"]), float(escolhido["longitude"])
+        if -90 <= lat <= 90 and -180 <= lon <= 180:
+            return lat, lon, detectada
+        return fallback
+    except (KeyError, TypeError, ValueError, OverflowError, AttributeError):
         return fallback
 
 
@@ -181,12 +194,16 @@ def obter_clima(client: httpx.Client, lat: float, lon: float) -> dict[str, str]:
         )
         resposta.raise_for_status()
         atual = resposta.json()["current"]
+        if not math.isfinite(float(atual["temperature_2m"])) or not 0 <= float(atual["relative_humidity_2m"]) <= 100:
+            return fallback
+        if not 0 <= float(atual["wind_speed_10m"]) < math.inf:
+            return fallback
         return {
             "temperatura": f"{float(atual['temperature_2m']):.1f} °C",
             "umidade": f"{float(atual['relative_humidity_2m']):.0f}%",
             "vento": f"{float(atual['wind_speed_10m']):.1f} km/h",
         }
-    except (httpx.HTTPError, KeyError, TypeError, ValueError):
+    except (httpx.HTTPError, KeyError, TypeError, ValueError, OverflowError, AttributeError):
         return fallback
 
 
@@ -206,14 +223,18 @@ def obter_percurso(
         resposta = client.get(url, params={"overview": "false"}, timeout=6.0)
         resposta.raise_for_status()
         dados = resposta.json()
-        if any(float(p.get("distance", 0)) > 30000 for p in dados.get("waypoints", [])):
+        if dados.get("code", "Ok") != "Ok":
+            return fallback
+        if any(not 0 <= float(p.get("distance", 0)) <= 30000 for p in dados.get("waypoints", [])):
             return fallback
         rota = dados.get("routes", [])[0]
+        if not 0 < float(rota["distance"]) <= 50_000_000 or not 0 < float(rota["duration"]) <= 10_000_000:
+            return fallback
         minutos = round(float(rota["duration"]) / 60)
         horas, minutos = divmod(minutos, 60)
         tempo = f"{horas}h {minutos:02d}min de carro" if horas else f"{minutos}min de carro"
         return {"distancia": f"{float(rota['distance']) / 1000:.1f} km", "tempo": tempo, "modal": "carro"}
-    except (httpx.HTTPError, IndexError, KeyError, TypeError, ValueError):
+    except (httpx.HTTPError, IndexError, KeyError, TypeError, ValueError, OverflowError, AttributeError):
         return fallback
 
 
@@ -239,60 +260,74 @@ def _formatar_duracao(minutos: float) -> str:
     return f"{horas}h {resto:02d}min" if horas else f"{resto}min"
 
 
+PADROES_VEICULO = {"combustivel": (50, 12), "eletrico": (60, 6)}
+
+
+def validar_veiculo(tipo, capacidade=None, consumo=None):
+    if tipo not in PADROES_VEICULO:
+        raise ValueError("Veículo inválido")
+    litros, rendimento = PADROES_VEICULO[tipo]
+    capacidade = float(litros if capacidade is None else capacidade)
+    consumo = float(rendimento if consumo is None else consumo)
+    if not (5 <= capacidade <= 300 and 1 <= consumo <= 50):
+        raise ValueError("Capacidade ou rendimento fora dos limites")
+    if round(capacidade, 1) != capacidade or round(consumo, 1) != consumo:
+        raise ValueError("Use até uma casa decimal")
+    return capacidade, consumo
+
+
 def calcular_gerenciador_paradas(
     distancia_total_km: float,
     tempo_total_min: float,
-    capacidade_tanque_ou_bateria: float = 50.0,
-    consumo_medio: float = 12.0,
+    capacidade_tanque_ou_bateria: float | None = None,
+    consumo_medio: float | None = None,
     tipo_veiculo: str = "combustivel",
 ) -> dict[str, Any]:
-    """Calcula paradas estratégicas de descanso, abastecimento/recarga e alimentação.
-
-    Premissa obrigatória: o veículo inicia a viagem com TANQUE 100% CHEIO ou BATERIA 100% carregada.
-    Considera a autonomia útil com margem de segurança de 15% (85% da autonomia máxima).
-    - Abastecimento: N = floor(distancia_total / autonomia_util_km)
-    - Descanso: 1 parada de 15-20 min a cada 2.5 horas (150 minutos) de percurso.
-    - Alimentação: 1 parada principal (45 min) a cada 4.5 horas (270 minutos) em viagens > 4 horas.
-    """
-    eletrico = tipo_veiculo.strip().lower() in {"eletrico", "elétrico", "ev"}
-    unidade, rotulo, acao = ("kWh", "Elétrico", "recarga") if eletrico else ("L", "Gasolina/Flex", "abastecimento")
-    autonomia_maxima = capacidade_tanque_ou_bateria * consumo_medio
-    autonomia_util = autonomia_maxima * 0.85
-    resultado: dict[str, Any] = {
+    """Conta apenas reposições antes da chegada, inclusive para autonomias decimais."""
+    tipo = tipo_veiculo.strip().lower()
+    if tipo in {"elétrico", "ev"}:
+        tipo = "eletrico"
+    capacidade, consumo = validar_veiculo(tipo, capacidade_tanque_ou_bateria, consumo_medio)
+    eletrico = tipo == "eletrico"
+    unidade, rotulo = ("kWh", "Elétrico") if eletrico else ("L", "Gasolina/Flex")
+    util = Decimal(str(capacidade)) * Decimal(str(consumo)) * Decimal("0.85")
+    resultado = {
+        "tipo_veiculo": tipo,
         "tanque_inicial": "100% carregada" if eletrico else "100% cheio",
-        "capacidade_tanque_bateria": f"{capacidade_tanque_ou_bateria:.1f} {unidade} ({rotulo})",
-        "autonomia_util_segura": f"{autonomia_util:.1f} km (Reserva 15%)",
+        "capacidade_tanque_bateria": f"{capacidade:.1f} {unidade} ({rotulo})",
+        "consumo_medio": f"{consumo:.1f} km/{unidade}",
+        "autonomia_util_km": float(util),
+        "autonomia_util_segura": f"{util:.1f} km (Reserva 15%)",
         "paradas_abastecimento": 0,
+        "paradas_recarga": 0,
         "paradas_descanso": 0,
         "paradas_alimentacao": 0,
+        "tempo_total_min": None,
         "resumo_cronograma": "Sem rota rodoviária direta: gerenciador de paradas indisponível para este trajeto.",
     }
-    if distancia_total_km <= 0 or tempo_total_min <= 0 or autonomia_util <= 0:
+    if distancia_total_km <= 0 or tempo_total_min <= 0:
         return resultado
 
-    paradas_abast = math.floor(distancia_total_km / autonomia_util)
-    paradas_descanso = math.floor(tempo_total_min / 150)
-    # Viagens acima de 4h têm ao menos 1 refeição; depois, 1 a cada 4,5h (270 min).
-    paradas_alimentacao = max(1, math.floor(tempo_total_min / 270)) if tempo_total_min > 240 else 0
-    tempo_paradas = paradas_abast * 15 + paradas_descanso * 20 + paradas_alimentacao * 45
-
-    partes = [f"Partida com {resultado['tanque_inicial']}."]
-    if paradas_abast:
-        marcos = ", ".join(f"km {round(autonomia_util * i)}" for i in range(1, paradas_abast + 1))
-        partes.append(f"Recomenda-se {paradas_abast} {acao}(ões) ({marcos}).")
-    else:
-        partes.append(f"Nenhum {acao} necessário: a autonomia útil cobre o trajeto.")
-    partes.append(f"{paradas_descanso} pausa(s) de descanso de 15 a 20 min (a cada 2h30 de direção).")
-    if paradas_alimentacao:
-        partes.append(f"{paradas_alimentacao} parada(s) de refeição principal de 45 min.")
-    partes.append(
-        f"Tempo estimado em paradas: {_formatar_duracao(tempo_paradas)}; "
-        f"chegada total em cerca de {_formatar_duracao(tempo_total_min + tempo_paradas)}."
+    reposicoes = math.ceil(Decimal(str(distancia_total_km)) / util) - 1
+    descansos = math.ceil(tempo_total_min / 150) - 1
+    refeicoes = max(1, math.floor(tempo_total_min / 270)) if tempo_total_min > 240 else 0
+    pausas = reposicoes * (40 if eletrico else 15) + descansos * 20 + refeicoes * 45
+    total = tempo_total_min + pausas
+    acao = "Recargas" if eletrico else "Abastecimentos"
+    resumo = f"Partida com {resultado['tanque_inicial']}. {acao}: {reposicoes}."
+    if reposicoes:
+        marcos = ", ".join(f"km {util * i:.1f}" for i in range(1, min(reposicoes, 12) + 1))
+        resumo += f" Pontos estimados: {marcos}" + ("…" if reposicoes > 12 else ".")
+    resumo += (
+        f" Descansos de 20 min a cada 2h30: {descansos}. Refeições de 45 min: {refeicoes}."
+        f" Tempo em paradas: {_formatar_duracao(pausas)}. Total estimado: {_formatar_duracao(total)}."
     )
     resultado.update(
-        paradas_abastecimento=paradas_abast,
-        paradas_descanso=paradas_descanso,
-        paradas_alimentacao=paradas_alimentacao,
-        resumo_cronograma=" ".join(partes),
+        paradas_abastecimento=0 if eletrico else reposicoes,
+        paradas_recarga=reposicoes if eletrico else 0,
+        paradas_descanso=descansos,
+        paradas_alimentacao=refeicoes,
+        tempo_total_min=total,
+        resumo_cronograma=resumo,
     )
     return resultado

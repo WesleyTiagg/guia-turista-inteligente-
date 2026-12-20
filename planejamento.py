@@ -44,6 +44,7 @@ def _montar_prompt(destino: str, contexto: str) -> str:
         "🌦️ MELHOR ÉPOCA E CLIMA (1 a 2 frases)\n"
         "🚗 DICAS PARA A VIAGEM (2 a 3 linhas começando com 🧭, aproveitando distância, tempo e paradas do contexto)\n"
         "💡 DICA DE OURO (1 dica prática e pouco óbvia)\n"
+        "Não indique postos ou estações de recarga. Use apenas estimativas de distância. "
         "Regras: use somente texto puro e emojis, sem Markdown, asteriscos, hashtags ou saudações. "
         "Não use frases genéricas como 'os principais pontos da região' e não troque o destino por outra cidade. "
         "Se não tiver certeza de um nome próprio, descreva o tipo de atração sem inventar nomes."
@@ -92,7 +93,7 @@ def obter_guia_destino_com_diagnostico(destino: str, contexto: str = "") -> tupl
         for modelo in MODELOS_GEMINI:
             try:
                 resposta = cliente.models.generate_content(model=modelo, contents=prompt)
-                texto = limpar_formato_texto(str(resposta.text or ""))
+                texto = limpar_formato_texto(resposta.text) if isinstance(resposta.text, str) else ""
                 if texto:
                     return texto, modelo
             except APIError as erro:
@@ -109,7 +110,7 @@ def obter_guia_destino_com_diagnostico(destino: str, contexto: str = "") -> tupl
         return texto, diagnostico
     except Exception as erro:  # noqa: BLE001 - qualquer falha (rede, chave, cota, timeout) vira fallback, nunca HTTP 500
         futuro.cancel()
-        diagnostico["mensagem"] = str(erro)[:200] or "Tempo limite excedido"
+        diagnostico["mensagem"] = "Tempo limite excedido" if isinstance(erro, TimeoutError) else "Gemini indisponível"
         return _guia_fallback(destino, contexto), diagnostico
     finally:
         executor.shutdown(wait=False, cancel_futures=True)
